@@ -111,7 +111,16 @@ class MainActivity : AppCompatActivity() {
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (binding.webView.canGoBack()) binding.webView.goBack() else finish()
+                val web = binding.webView
+                val page = web.url
+                web.evaluateJavascript(
+                    "(function(){var d=document.getElementById('kcQuickMenu');" +
+                        "if(d && d.open && d.close){d.close();return true}return false})()"
+                ) { dismissed ->
+                    if (dismissed != "true" && !isFinishing && !isDestroyed && web.url == page) {
+                        if (web.canGoBack()) web.goBack() else finish()
+                    }
+                }
             }
         })
 
@@ -578,6 +587,11 @@ class MainActivity : AppCompatActivity() {
         startTruckAnimation()
     }
 
+    private val quickMenuScript by lazy {
+        runCatching { assets.open("kc_quick_menu.js").bufferedReader().use { it.readText() } }
+            .getOrDefault("")
+    }
+
     private fun notifyWebPageResized() {
         val script = """
             (function(){
@@ -646,6 +660,7 @@ class MainActivity : AppCompatActivity() {
         """.trimIndent()
 
         binding.webView.evaluateJavascript(script, null)
+        if (quickMenuScript.isNotEmpty()) binding.webView.evaluateJavascript(quickMenuScript, null)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

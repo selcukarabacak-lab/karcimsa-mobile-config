@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- All artwork is inside the adaptive icon safe circle. -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M29,36 L37,36 L37,50 L49,36 L59,36 L44,53 L59,72 L49,72 L37,57 L37,72 L29,72 Z"/>
+    <path android:fillColor="#36E6CF"
+        android:pathData="M56,46 L58.5,44 L61,46 L61,62 L58.5,65 L56,62 Z"/>
+    <path android:fillColor="#36E6CF"
+        android:pathData="M64,38 L66.5,36 L69,38 L69,66 L66.5,69 L64,66 Z"/>
+    <path android:fillColor="#36E6CF"
+        android:pathData="M72,42 L74.5,40 L77,42 L77,64 L74.5,67 L72,64 Z"/>
+</vector>
