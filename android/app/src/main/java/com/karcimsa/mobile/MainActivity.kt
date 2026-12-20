@@ -140,8 +140,129 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val headerScript by lazy {
+        assets.open("kc_mobile_header.js").bufferedReader().use { it.readText() }
+    }
+    private var headerJob: Job? = null
+    private var headerEpoch = 0
+    private var headerPopup: android.widget.PopupMenu? = null
+    private var headerState = ""
+    private var headerUser = ""
+    private var headerAdmin = false
+
+    private fun headerLabel(text: String, color: Int, fill: Int, weight: Float): android.widget.TextView {
+        fun dp(n: Int) = (resources.displayMetrics.density * n + 0.5f).toInt()
+        val label = android.widget.TextView(this).apply {
+            this.text = text
+            setTextColor(color)
+            textSize = 13f
+            gravity = android.view.Gravity.CENTER
+            maxLines = 2
+            setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(fill)
+                cornerRadius = dp(10).toFloat()
+            }
+            minimumHeight = dp(48)
+            setPadding(dp(2),dp(2),dp(2),dp(2))
+        }
+        binding.appHeader.addView(label,android.widget.LinearLayout.LayoutParams(0,-2,weight).apply {
+            setMargins(dp(2),0,dp(2),0)
+        })
+        return label
+    }
+
+    private val connectionLabel by lazy { headerLabel("—",0xffaec6dc.toInt(),0,1.14f) }
+    private val alertsLabel by lazy {
+        headerLabel("Uyarılar",0xffffd287.toInt(),0xff292719.toInt(),1f).apply {
+            setOnClickListener { portalClick("#alertCenterButton") }
+        }
+    }
+    private val profileLabel by lazy {
+        headerLabel("Hesabım ▾",0xffecf7ff.toInt(),0xff153349.toInt(),1.08f).apply {
+            setOnClickListener { showAccountMenu() }
+        }
+    }
+
+    private fun portalClick(selector: String) {
+        val target = JSONObject.quote(selector)
+        binding.webView.evaluateJavascript("document.querySelector($target)?.click()",null)
+    }
+
+    private fun showAccountMenu() {
+        val popup = android.widget.PopupMenu(this,profileLabel,android.view.Gravity.END)
+        headerPopup = popup
+        if (headerUser.isNotBlank()) popup.menu.add(headerUser).isEnabled = false
+        popup.menu.add("Ayarlar").setOnMenuItemClickListener { binding.settingsButton.performClick() }
+        fun action(title: String, selector: String) {
+            popup.menu.add(title).setOnMenuItemClickListener { portalClick(selector); true }
+        }
+        action("Şifre değiştir","#kcProfile a[href='/hesap']")
+        if (headerAdmin) action("Yönetim","#kcProfile a.admin[href='/yonetim']")
+        action("Çıkış","#kcExit")
+        popup.setOnDismissListener { headerPopup = null }
+        popup.show()
+    }
+
+    private fun renderHeader(value: String) {
+        if (headerState == value) return
+        val state = runCatching { JSONObject(value) }.getOrNull()
+        if (state == null || headerUser != state.optString("name") || headerAdmin != state.optBoolean("admin")) {
+            headerPopup?.dismiss()
+        }
+        headerUser = state?.optString("name").orEmpty()
+        headerAdmin = state?.optBoolean("admin") == true
+        headerState = value
+        binding.settingsButton.visibility = if (state == null) View.VISIBLE else View.GONE
+        val visibility = if (state == null) View.GONE else View.VISIBLE
+        connectionLabel.visibility = visibility
+        alertsLabel.visibility = visibility
+        profileLabel.visibility = visibility
+        if (state == null) return
+        val status = state.optString("status")
+        connectionLabel.text = when (status) {
+            "CANLI BAĞLI" -> "● Canlı bağlı"
+            "BAĞLANTI YOK" -> "● Bağlantı yok"
+            "VERİ GECİKİYOR" -> "● Veri gecikiyor"
+            else -> status.ifBlank { "—" }
+        }
+        connectionLabel.setTextColor(if (status == "CANLI BAĞLI") 0xff66e6b0.toInt() else 0xffffbc80.toInt())
+        val count = state.optInt("count",0)
+        alertsLabel.text = when {
+            count > 99 -> "Uyarılar  99+"
+            count > 0 -> "Uyarılar  $count"
+            else -> "Uyarılar"
+        }
+        alertsLabel.contentDescription = "Uyarı Merkezi, $count"
+    }
+
+    private fun watchHeader() {
+        headerJob?.cancel()
+        headerJob = lifecycleScope.launch {
+            while (true) {
+                if (binding.webView.isShown && !mainFrameFailed) {
+                    val epoch = headerEpoch
+                    binding.webView.evaluateJavascript(headerScript) { result ->
+                        if (epoch == headerEpoch && !isDestroyed && !isFinishing) {
+                            renderHeader(result.orEmpty())
+                        }
+                    }
+                }
+                delay(1000L)
+            }
+        }
+    }
+
+    override fun onPause() {
+        headerEpoch++
+        headerJob?.cancel()
+        headerPopup?.dismiss()
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
+        watchHeader()
         syncNotificationTopics()
         applyKeepScreenOnPreference()
         consumeMaintenanceRequests()
@@ -354,6 +475,8 @@ class MainActivity : AppCompatActivity() {
         binding.webView.webChromeClient = WebChromeClient()
         binding.webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                headerEpoch++
+                renderHeader("null")
                 mainFrameFailed = false
                 binding.swipeRefresh.isRefreshing = false
                 binding.swipeRefresh.visibility = View.INVISIBLE
