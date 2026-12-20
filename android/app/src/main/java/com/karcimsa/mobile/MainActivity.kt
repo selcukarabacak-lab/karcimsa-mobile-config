@@ -150,37 +150,131 @@ class MainActivity : AppCompatActivity() {
     private var headerUser = ""
     private var headerAdmin = false
 
-    private fun headerLabel(text: String, color: Int, fill: Int, weight: Float): android.widget.TextView {
-        fun dp(n: Int) = (resources.displayMetrics.density * n + 0.5f).toInt()
-        val label = android.widget.TextView(this).apply {
-            this.text = text
-            setTextColor(color)
-            textSize = 13f
-            gravity = android.view.Gravity.CENTER
-            maxLines = 2
-            setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
-            background = android.graphics.drawable.GradientDrawable().apply {
+    private fun headerDp(value: Int) =
+        (resources.displayMetrics.density * value + 0.5f).toInt()
+
+    private var connectionPulse: ValueAnimator? = null
+    private var connectionStatus = ""
+
+    private fun iconSurface(
+        icon: Int, description: String, tint: Int, fill: Int, stroke: Int,
+        buttonWidth: Int = 48, iconSize: Int = 24
+    ): android.widget.FrameLayout {
+        val surface = android.widget.FrameLayout(this).apply {
+            contentDescription = description
+            tooltipText = description
+            isFocusable = true
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            val plate = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = headerDp(12).toFloat()
                 setColor(fill)
-                cornerRadius = dp(10).toFloat()
+                setStroke(headerDp(1), stroke)
             }
-            minimumHeight = dp(48)
-            setPadding(dp(2),dp(2),dp(2),dp(2))
+            val inset = android.graphics.drawable.InsetDrawable(plate,
+                headerDp(3), headerDp(4), headerDp(3), headerDp(4))
+            background = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x227bbad7), inset, null)
         }
-        binding.appHeader.addView(label,android.widget.LinearLayout.LayoutParams(0,-2,weight).apply {
-            setMargins(dp(2),0,dp(2),0)
-        })
-        return label
+        val image = android.widget.ImageView(this).apply {
+            setImageResource(icon)
+            setColorFilter(tint)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        surface.addView(image,android.widget.FrameLayout.LayoutParams(
+            headerDp(iconSize), headerDp(iconSize), android.view.Gravity.CENTER))
+        binding.appHeader.addView(surface,android.widget.LinearLayout.LayoutParams(
+            headerDp(buttonWidth),headerDp(48)))
+        return surface
     }
 
-    private val connectionLabel by lazy { headerLabel("—",0xffaec6dc.toInt(),0,1.14f) }
-    private val alertsLabel by lazy {
-        headerLabel("Uyarılar",0xffffd287.toInt(),0xff292719.toInt(),1f).apply {
+    private val connectionButton by lazy {
+        iconSurface(R.drawable.kc_header_live,"Bağlantı durumu",0xff67e0b2.toInt(),
+            0xff10251f.toInt(),0xff26483c.toInt(),48,26).apply {
+            setOnClickListener {
+                android.widget.Toast.makeText(this@MainActivity,
+                    contentDescription,android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    private val alertsButton by lazy {
+        iconSurface(R.drawable.kc_header_alert,"Uyarı Merkezi",0xffc7d9e8.toInt(),
+            0xff142532.toInt(),0xff293e4f.toInt()).apply {
             setOnClickListener { portalClick("#alertCenterButton") }
         }
     }
+    private val alertBadge by lazy {
+        android.widget.TextView(this).apply {
+            gravity = android.view.Gravity.CENTER
+            setTextColor(0xffffffff.toInt())
+            textSize = 10f
+            setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
+            includeFontPadding = false
+            minWidth = headerDp(17)
+            setPadding(headerDp(4),0,headerDp(4),0)
+            maxLines = 1
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = headerDp(9).toFloat()
+                setColor(0xffda4856.toInt())
+                setStroke(headerDp(1),0xff101d29.toInt())
+            }
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            visibility = View.GONE
+            alertsButton.addView(this,android.widget.FrameLayout.LayoutParams(
+                -2,headerDp(19),android.view.Gravity.TOP or android.view.Gravity.END).apply {
+                    topMargin = headerDp(1)
+                    marginEnd = headerDp(1)
+                })
+        }
+    }
     private val profileLabel by lazy {
-        headerLabel("Hesabım ▾",0xffecf7ff.toInt(),0xff153349.toInt(),1.08f).apply {
+        iconSurface(R.drawable.kc_header_profile,"Hesabım",0xffc5ecff.toInt(),
+            0xff173040.toInt(),0xff365469.toInt(),54,27).apply {
             setOnClickListener { showAccountMenu() }
+        }
+    }
+
+    private fun stopConnectionPulse() {
+        connectionPulse?.cancel()
+        connectionPulse = null
+        if (connectionButton.visibility == View.VISIBLE) {
+            connectionButton.getChildAt(0).alpha = 1f
+        }
+    }
+
+    private fun updateConnectionIcon(status: String) {
+        val icon = connectionButton.getChildAt(0) as android.widget.ImageView
+        val live = status == "CANLI BAĞLI"
+        if (connectionStatus != status) {
+            stopConnectionPulse()
+            connectionStatus = status
+        }
+        val color = when (status) {
+            "CANLI BAĞLI" -> 0xff67e0b2.toInt()
+            "BAĞLANTI YOK" -> 0xfff47d83.toInt()
+            "VERİ GECİKİYOR" -> 0xfff4c16e.toInt()
+            else -> 0xff97aabb.toInt()
+        }
+        icon.setColorFilter(color)
+        val description = when (status) {
+            "CANLI BAĞLI" -> "Canlı bağlı"
+            "BAĞLANTI YOK" -> "Bağlantı yok"
+            "VERİ GECİKİYOR" -> "Veri gecikiyor"
+            else -> "Bağlantı durumu bilinmiyor"
+        }
+        connectionButton.contentDescription = description
+        connectionButton.tooltipText = description
+        if (live && connectionPulse == null && ValueAnimator.areAnimatorsEnabled()) {
+            connectionPulse = ValueAnimator.ofFloat(1f,0.44f).apply {
+                duration = 850L
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.REVERSE
+                interpolator = AccelerateDecelerateInterpolator()
+                addUpdateListener { icon.alpha = it.animatedValue as Float }
+                start()
+            }
+        } else if (!live) {
+            stopConnectionPulse()
         }
     }
 
@@ -215,25 +309,23 @@ class MainActivity : AppCompatActivity() {
         headerState = value
         binding.settingsButton.visibility = if (state == null) View.VISIBLE else View.GONE
         val visibility = if (state == null) View.GONE else View.VISIBLE
-        connectionLabel.visibility = visibility
-        alertsLabel.visibility = visibility
+        connectionButton.visibility = visibility
+        alertsButton.visibility = visibility
         profileLabel.visibility = visibility
-        if (state == null) return
-        val status = state.optString("status")
-        connectionLabel.text = when (status) {
-            "CANLI BAĞLI" -> "● Canlı bağlı"
-            "BAĞLANTI YOK" -> "● Bağlantı yok"
-            "VERİ GECİKİYOR" -> "● Veri gecikiyor"
-            else -> status.ifBlank { "—" }
+        if (state == null) {
+            stopConnectionPulse()
+            connectionStatus = ""
+            return
         }
-        connectionLabel.setTextColor(if (status == "CANLI BAĞLI") 0xff66e6b0.toInt() else 0xffffbc80.toInt())
-        val count = state.optInt("count",0)
-        alertsLabel.text = when {
-            count > 99 -> "Uyarılar  99+"
-            count > 0 -> "Uyarılar  $count"
-            else -> "Uyarılar"
-        }
-        alertsLabel.contentDescription = "Uyarı Merkezi, $count"
+        updateConnectionIcon(state.optString("status"))
+        val count = state.optInt("count",0).coerceAtLeast(0)
+        val bell = alertsButton.getChildAt(0) as android.widget.ImageView
+        bell.setColorFilter(if (count > 0) 0xffffd18a.toInt() else 0xffc7d9e8.toInt())
+        alertBadge.text = if (count > 99) "99+" else count.toString()
+        alertBadge.visibility = if (count > 0) View.VISIBLE else View.GONE
+        alertsButton.contentDescription = "Uyarı Merkezi, $count"
+        alertsButton.tooltipText = "Uyarılar ($count)"
+        profileLabel.contentDescription = if (headerUser.isBlank()) "Hesabım" else "Hesabım, $headerUser"
     }
 
     private fun watchHeader() {
@@ -247,6 +339,8 @@ class MainActivity : AppCompatActivity() {
                             renderHeader(result.orEmpty())
                         }
                     }
+                } else {
+                    renderHeader("null")
                 }
                 delay(1000L)
             }
@@ -257,6 +351,8 @@ class MainActivity : AppCompatActivity() {
         headerEpoch++
         headerJob?.cancel()
         headerPopup?.dismiss()
+        stopConnectionPulse()
+        headerState = ""
         super.onPause()
     }
 
